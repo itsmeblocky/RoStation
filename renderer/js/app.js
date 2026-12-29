@@ -25,6 +25,7 @@ import { openBrowser } from './ui/browser.js';
 import { QuickMenu } from './views/quickmenu.js';
 import { openSearch } from './views/search.js';
 import { GalleryView } from './views/gallery.js';
+import { StoreView } from './views/store.js';
 import { runBoot } from './views/boot.js';
 import { watchWake } from './power.js';
 import { runSetup, setupResume } from './views/setup.js';
@@ -373,6 +374,7 @@ async function main() {
   router.register(new HubView(router));
   router.register(new DownloadsView(router));
   router.register(new GalleryView(router));
+  router.register(new StoreView());
   quick = new QuickMenu(router);
   api.on('tv:close', closeYouTube);
   api.on('browser:open', (p) => p && p.url && openBrowser(p.url, p));

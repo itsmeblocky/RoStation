@@ -4,9 +4,7 @@ const path = require('path');
 const { app } = require('electron');
 const scanner = require('./scanner');
 const roblox = require('./roblox');
-const meta = require('./metadata');
 const emulators = require('./emulators');
-const sgdb = require('./sgdb');
 const { sanitizeChoice: themeChoice } = require('./thememusic');
 
 const ART_KEYS = ['hero', 'logo', 'capsule', 'banner', 'grid', 'icon'];
@@ -263,21 +261,8 @@ class Library {
     let done = 0;
     this.progress({ active: true, label: 'Finding artwork…', current: 0, total });
 
-    // Artwork downloads.
-    await meta.pool(games, 4, async (g) => {
-      this.progress({ active: true, label: `Downloading artwork · ${g.name}`, current: done, total });
-      try {
-        await this.fetchArtFor(g, null, force, s);
-      } catch (err) {
-        console.warn('[metadata] failed for', g.name, err);
-        g.metaStatus = 'error';
-      }
-      done++;
-      this.progress({ active: true, label: `Downloading artwork · ${g.name}`, current: done, total });
-      this.save();
-    });
-    this.store.saveNow();
-    this.publish(true);
+    // Artwork downloads disabled (metadata removed)
+    this.progress({ active: false });
     this.progress({ active: false });
   }
 
@@ -298,17 +283,11 @@ class Library {
     let nin = null;
     if (g.platform === 'switch' || g.platform === 'switch2') {
       try {
-        nin = await emulators.nintendoLookup(g, meta.scoreMatch);
+        nin = await emulators.nintendoLookup(g, null);
       } catch {}
     }
     const ninArt = nin ? emulators.nintendoCandidates(nin) : null;
     let sg = null;
-    const sgKey = sgdb.keyFor(s.sgdbKey);
-    if (sgKey) {
-      try {
-        sg = await meta.sgdbCandidates(sgKey, g);
-      } catch {}
-    }
     const preferSg = s.artSource === 'sgdb';
     const order = (k) => {
       const a = [...((ninArt && ninArt[k]) || [])];
@@ -318,7 +297,7 @@ class Library {
 
     const get = async (k, list) => {
       if (art[k] || !list.length) return;
-      art[k] = await meta.download(list, path.join(dir, k));
+      /* art download skipped */
     };
     await Promise.all([get('hero', order('hero')), get('logo', order('logo')), get('capsule', order('capsule')), get('banner', order('banner'))]);
     if (sg && sg.grid.length) await get('grid', sg.grid.slice(0, 3));
@@ -342,7 +321,7 @@ class Library {
     if (nin) {
       g.meta = emulators.nintendoMeta(nin);
       g.screenshots = [];
-      if (!g.nameLocked && g.meta.title) g.name = g.meta.title;
+      if (!g.nameLocked && g.name) g.name = g.name;
     } else {
       g.meta = {};
       g.screenshots = [];

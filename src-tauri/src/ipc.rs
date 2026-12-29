@@ -1303,6 +1303,17 @@ pub async fn dispatch(app: AppHandle, from: String, channel: &str, args: Vec<Val
             Ok(Value::Null)
         }
         // The setup's <webview> (webview.rs).
+        "roblox:accounts" => Ok(serde_json::json!(crate::roblox_login::get_roblox_accounts())),
+        "roblox:active" => Ok(crate::roblox_login::get_active_roblox_account().unwrap_or(serde_json::Value::Null)),
+        "roblox:launch" => {
+            let id = arg(&args, 0);
+            let universe_id = id.as_u64().unwrap_or(0);
+            Ok(serde_json::json!(crate::roblox_login::launch_roblox_game(universe_id)))
+        }
+        "roblox:switch" => {
+            let uid = arg_str(&args, 0);
+            Ok(serde_json::json!(crate::roblox_login::switch_roblox_account(&uid)))
+        }
         c if c.starts_with("web:") => crate::webview::dispatch(&app, &c[4..], arg(&args, 0)).await,
         _ => {
             eprintln!("[ipc] unknown channel: {channel}");

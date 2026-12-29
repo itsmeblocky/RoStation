@@ -246,12 +246,6 @@ export class QuickMenu {
       if (this.panelIs('party')) this.renderRail();
       this.updatePartyIcon();
     });
-    on('steamfriends', () => {
-      if (!this.ctl) return;
-      if (this.baseTab('friends')) this.refreshFriends();
-      if (this.panelIs('party')) this.renderRail();
-      this.updatePartyIcon();
-    });
     on('spotify', () => {
       if (!this.ctl) return;
       if (this.panelIs('music')) this.rebuildPanel();

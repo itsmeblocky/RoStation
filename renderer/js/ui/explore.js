@@ -48,7 +48,7 @@ export class ExploreHub {
       { id: 'pad', col: 0, row: 1, cs: 1, rs: 1, build: () => this.buildPad(), run: () => host.openView('settings', { category: 'accessories' }) },
       { id: 'storage', col: 0, row: 2, cs: 1, rs: 1, build: () => this.buildStorage(), run: () => host.openView('settings', { category: 'storage' }) },
       { id: 'captures', col: 1, row: 0, cs: 1, rs: 3, build: () => this.buildCaptures(), run: () => host.openView('gallery') },
-      { id: 'friends', col: 2, row: 0, cs: 1, rs: 2, build: () => this.buildFriends(), run: () => this.openFriends() },
+      { id: 'store', col: 2, row: 0, cs: 1, rs: 2, build: () => this.buildStore(), run: () => this.openStore() },
       { id: 'recent', col: 2, row: 2, cs: 1, rs: 1, build: () => this.buildRecent(), run: () => this.recentGame && host.focusGame(this.recentGame.id) },
       { id: 'news', col: 3, row: 0, cs: 1, rs: 2, build: () => this.buildNews(), run: () => this.openNews() },
       { id: 'downloads', col: 3, row: 2, cs: 1, rs: 1, build: () => this.buildDownloads(), run: () => host.openView('downloads') },
@@ -76,7 +76,6 @@ export class ExploreHub {
     when('dualsense', ['pad']);
     when('gamepad', ['pad']);
     when('storage', ['storage']);
-    when('steamfriends', ['friends']);
     when('downloads', ['downloads']);
     when('update', ['news']);
     on('settings', (k) => {
@@ -272,28 +271,6 @@ export class ExploreHub {
       ${last && last.game ? `<span class="ex-cap-game">${escapeHtml(last.game)}</span>` : ''}`;
   }
 
-  buildFriends() {
-    const st = steam.state;
-    if (!st || !st.configured) {
-      return `<span class="ex-head big">${icon('friends')}<span>${escapeHtml(t('Friends'))}</span></span>
-        <span class="ex-dim ex-friends-setup">${escapeHtml(t('Set up Steam Friends to see who’s online and what they play.'))}</span>
-        <span class="ex-link">${escapeHtml(t('Set Up'))}${icon('chevronRight')}</span>`;
-    }
-    const all = friendsList();
-    const online = all.filter((f) => f.state !== 'offline');
-    const playing = online.filter((f) => f.game);
-    const shown = [...playing, ...online.filter((f) => !f.game)].slice(0, 6);
-    const n = onlineCount();
-    const av = (f) => (f.avatar ? `<img src="${escapeHtml(f.avatar)}" alt="">` : `<span>${escapeHtml((f.name || '?').slice(0, 1))}</span>`);
-    const line = n ? (n === 1 ? escapeHtml(shown[0] ? shown[0].name : '') + ` ${escapeHtml(t('is online'))}` : t('{name} + {n} others online', { name: escapeHtml(shown[0] ? shown[0].name : ''), n: n - 1 })) : escapeHtml(t('No friends online'));
-    return `<span class="ex-avatars">${shown.map((f) => `<span class="ex-av${f.game ? ' playing' : ''}">${av(f)}</span>`).join('')}</span>
-      <span class="ex-title">${escapeHtml(t('Friends'))}</span>
-      <span class="ex-online">${n ? '<i class="ex-on"></i>' : ''}${line}</span>
-      <span class="ex-friend-list">${playing
-        .slice(0, 3)
-        .map((f) => `<span class="ex-friend">${av(f)}<span><b>${escapeHtml(f.name)}</b><em>${escapeHtml(presenceText(f))}</em></span></span>`)
-        .join('')}</span>`;
-  }
 
   buildRecent() {
     const g = state.games.filter((x) => lastActive(x) && !x.hidden).sort((a, b) => lastActive(b) - lastActive(a))[0] || null;
@@ -347,12 +324,10 @@ export class ExploreHub {
     return `<span class="ex-head">${icon('download')}<span>${escapeHtml(t('Downloads'))}</span></span>
       ${d ? `<span class="ex-dl-name">${escapeHtml(d.name || '')}</span><span class="ex-bar"><i style="width:${Math.max(1, p)}%"></i></span><span class="ex-dim">${escapeHtml(list.length > 1 ? t('{n} downloads · {p}%', { n: list.length, p }) : `${p}%`)}</span>` : `<span class="ex-dim">${escapeHtml(t('No downloads'))}</span>`}`;
   }
+  buildStore() { return `<span class="ex-head big">${icon("game") || "🎮"}<span>Store</span></span><span class="ex-dim">Browse Roblox games</span>`; }
+  openStore() { host.openView("store"); }
 
-  openFriends() {
-    const st = steam.state;
-    if (!st || !st.configured) this.host.openView('settings', { category: 'users', section: 'Steam Friends' });
-    else this.host.openQuick('party', 'friends');
-  }
+
 
   /* ---------------------------------------------------------------- */
   /* Focus                                                             */
@@ -369,11 +344,6 @@ export class ExploreHub {
     if (how !== 'keep-row') this.wantRow = w.row;
     this.refocus();
     this.scrollTo(w);
-  }
-
-  refocus() {
-    for (const w of this.widgets) w.el.classList.toggle('focused', w === this.current);
-    this.el.classList.add('has-focus');
   }
 
   blur() {

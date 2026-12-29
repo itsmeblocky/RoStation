@@ -70,14 +70,12 @@ export async function loadState() {
     const previous = state.settings;
     state.settings = settings;
     if (previous.profileSteamId64 !== settings.profileSteamId64 || previous.filterExpiredSteam !== settings.filterExpiredSteam) {
-      refreshSteamView();
       emit('profile-changed');
     }
     emit('settings', null);
   });
   api.on('scan:progress', (p) => {
     state.scan = p;
-    if (p?.active === false && (state.settings.profileSteamId64 || state.settings.filterExpiredSteam)) refreshSteamView();
     emit('scan', p);
   });
   api.on('game:running', (list) => {

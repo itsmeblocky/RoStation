@@ -383,7 +383,6 @@ class Welcome {
       catch { restore(); sfx.error(); return; }
     }
     this.picked();
-    if (state.settings.steamSwitchPrompt) await import('./profileSettings.js').then(m => m.checkSteamAccount(true));
     this.offSettings();
     this.el.remove();
     // The last stars disappear first. Fade the particles into the existing
@@ -408,7 +407,6 @@ class Welcome {
         {
           label: 'Login Passcode', icon: 'lock', run: () => manageProfilePasscode(p, anchor)
         },
-        { label: 'Steam Account', icon: 'steam', run: () => import('./profileSettings.js').then(m => m.linkSteam(p,anchor)) },
         {
           label: 'Change Name…',
           icon: 'edit',

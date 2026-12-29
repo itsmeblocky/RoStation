@@ -32,6 +32,7 @@ mod overlay;
 mod protocol;
 mod scanner;
 mod secure;
+mod roblox_login;
 mod sgdb;
 mod soundpacks;
 mod spotify;

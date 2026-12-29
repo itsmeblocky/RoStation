@@ -7,7 +7,6 @@ const { Readable } = require('stream');
 const { JsonStore } = require('./store');
 const { Library } = require('./library');
 const { launchGame } = require('./launcher');
-const sgdb = require('./sgdb');
 const { ThemeMusic, sanitizeChoice: themeChoice } = require('./thememusic');
 const { YtDlp } = require('./ytdlp');
 const { SystemBridge } = require('./system');
@@ -884,7 +883,7 @@ function start() {
       node: process.versions.node,
       platform: `${process.platform} ${process.getSystemVersion()}`,
       dataDir,
-      sgdb: !!sgdb.keyFor(settings.data.sgdbKey),
+      sgdb: false,
       excluded: libStore.data.excluded.length,
     },
   }));
@@ -933,7 +932,7 @@ function start() {
   });
 
   ipcMain.handle('info:get', () => ({
-    sgdb: !!sgdb.keyFor(settings.data.sgdbKey),
+    sgdb: false,
     excluded: libStore.data.excluded.length,
   }));
 
@@ -1011,8 +1010,6 @@ function start() {
     await ytdlp.remove();
     return ytdlp.state();
   });
-  ipcMain.handle('sgdb:search', (_e, term) => sgdb.search(settings.data.sgdbKey, term));
-  ipcMain.handle('sgdb:list', (_e, gameId, kind, page) => sgdb.list(settings.data.sgdbKey, gameId, kind, page));
   const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
   ipcMain.handle('game:customArt', async (_e, id, kind, file) => {
     if (!IMAGE.test(String(file)) || (await files.kind(file)) !== 'file') return null;
