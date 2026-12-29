@@ -3,6 +3,7 @@ const fsp = fs.promises;
 const path = require('path');
 const { app } = require('electron');
 const scanner = require('./scanner');
+const roblox = require('./roblox');
 const meta = require('./metadata');
 const emulators = require('./emulators');
 const sgdb = require('./sgdb');
@@ -24,8 +25,6 @@ class Library {
     this.artDir = artDir;
     this.send = send;
     this.scanning = null;
-    this.steamInfo = null;
-    this.epicFound = false;
     this.emulatorInfo = {}; // platform -> what the emulator is (emulators.detectSwitch) and its game count
     this.publishTimer = null;
     if (!Array.isArray(this.store.data.games)) this.store.data.games = [];
@@ -97,40 +96,12 @@ class Library {
     this.progress({ active: true, label: 'Scanning for games…', current: 0, total: 0 });
 
     const found = [];
-    if (s.scanSteam) {
+    if (s.scanRoblox) {
       try {
-        const steam = await scanner.scanSteam({ owned: s.steamOwned !== false });
-        this.steamInfo = steam.found ? { path: steam.steamPath, persona: steam.persona, count: steam.installedCount, owned: steam.games.length - steam.installedCount, ownedError: steam.ownedError } : null;
-        found.push(...steam.games);
+        const rb = await roblox.scan({ userId: s.robloxUserId, cookie: s.robloxCookie });
+        found.push(...(rb && rb.games ? rb.games : []));
       } catch (err) {
-        console.warn('[scan] steam failed', err);
-      }
-    }
-    if (s.scanEpic) {
-      try {
-        const epic = await scanner.scanEpic({ owned: s.epicOwned !== false });
-        this.epicFound = epic.found;
-        found.push(...epic.games);
-      } catch (err) {
-        console.warn('[scan] epic failed', err);
-      }
-    }
-    if (s.scanXbox !== false) {
-      try {
-        const xbox = await scanner.scanXbox();
-        this.xboxFound = xbox.found && xbox.games.length > 0;
-        found.push(...xbox.games);
-      } catch (err) {
-        console.warn('[scan] xbox failed', err);
-      }
-    }
-    if (s.scanUbisoft !== false) {
-      try {
-        const ubi = await scanner.scanUbisoft();
-        this.ubisoftFound = ubi.found;
-        found.push(...ubi.games);
-      } catch (err) {
-        console.warn('[scan] ubisoft failed', err);
+        console.warn('[scan] roblox failed', err);
       }
     }
     for (const folder of s.folders || []) {
@@ -180,11 +151,10 @@ class Library {
 
   /** Merge scan results into the library. Returns the newly added games. */
   merge(found) {
-    for (const g of this.games) for (const k of ['update', 'updateRequested', 'manifest', 'steamRoot']) delete g[k];
+    for (const g of this.games) for (const k of ['update', 'updateRequested', 'manifest']) delete g[k];
     const s = this.settings.data;
     const excluded = new Set(this.store.data.excluded);
     const byId = new Map(this.games.map((g) => [g.id, g]));
-    const steamIds = new Set(found.filter((r) => r.source === 'steam').map((r) => r.steamAppId));
     // Emulated games, by ROM: a shortcut that starts the emulator with one of
     // them gives way to the emulator's own entry (and hands over its history).
     const roms = new Map(found.filter((r) => r.source === 'emulator').map((r) => [path.normalize(r.path).toLowerCase(), r]));
@@ -194,22 +164,17 @@ class Library {
 
     for (const r of found) {
       if (excluded.has(r.id) || seen.has(r.id)) continue;
-      if (r.source === 'folder' && r.steamAppId && steamIds.has(r.steamAppId)) continue;
       if (romShortcut(r)) continue;
       seen.add(r.id);
       const g = byId.get(r.id);
       if (g) {
         const ownArgs = g.argsEdited && g.launch && g.launch.type === 'exe' ? g.launch.args : null;
-        for (const k of ['launch', 'direct', 'directSafe', 'storeId', 'altDirs', 'path', 'folder', 'installDir', 'exe', 'sizeOnDisk', 'steamPlaytime', 'steamLastPlayed', 'installed', 'epicInstall', 'epicSlug']) {
+        for (const k of ['launch', 'direct', 'directSafe', 'storeId', 'altDirs', 'path', 'folder', 'installDir', 'exe', 'sizeOnDisk', 'installed']) {
           if (r[k] !== undefined) g[k] = r[k];
         }
         // Arguments the user set for a shortcut/.exe game win over the shortcut's own.
         if (ownArgs !== null && g.launch && g.launch.type === 'exe') g.launch = { ...g.launch, args: ownArgs };
         if (!g.nameLocked && !g.meta?.title) g.name = r.name;
-        if (!g.steamAppId && r.steamAppId && !g.noSteamMatch) {
-          g.steamAppId = r.steamAppId;
-          g.metaStatus = 'pending';
-        }
       } else {
         const ng = this.newGame(r);
         // Already in the library as a shortcut to the emulator: keep its history.
@@ -235,11 +200,7 @@ class Library {
         return false;
       }
       let keep = true;
-      if (g.source === 'steam') keep = s.scanSteam && seen.has(g.id);
-      else if (g.source === 'epic') keep = s.scanEpic && seen.has(g.id);
-      else if (g.source === 'xbox') keep = s.scanXbox !== false && seen.has(g.id);
-      else if (g.source === 'ubisoft') keep = s.scanUbisoft !== false && seen.has(g.id);
-      else if (g.source === 'folder') keep = folders.has(g.folder) && seen.has(g.id);
+      if (g.source === 'folder') keep = folders.has(g.folder) && seen.has(g.id);
       else if (g.source === 'emulator') keep = seen.has(g.id);
       if (!keep) removed.push(g);
       return keep;
@@ -268,7 +229,6 @@ class Library {
     const excluded = new Set(this.store.data.excluded);
     for (const r of found) {
       if (this.find(r.id)) continue;
-      if (r.steamAppId && this.games.some((g) => g.steamAppId === r.steamAppId)) continue;
       this.store.data.excluded = this.store.data.excluded.filter((x) => x !== r.id);
       excluded.delete(r.id);
       const ng = this.newGame(r);
@@ -303,31 +263,11 @@ class Library {
     let done = 0;
     this.progress({ active: true, label: 'Finding artwork…', current: 0, total });
 
-    // 1. Resolve Steam app ids by name for non-Steam entries (emulated games
-    // aren't on Steam: they get Nintendo's art in fetchArtFor).
-    for (const g of games) {
-      if (g.steamAppId || g.noSteamMatch || g.platform) continue;
-      this.progress({ active: true, label: `Matching ${g.name}…`, current: done, total });
-      try {
-        const m = await meta.resolveSteamAppId(g.name);
-        if (m) {
-          g.steamAppId = m.appid;
-          g.matchedName = m.name;
-        }
-      } catch (err) {
-        g.metaStatus = 'error';
-      }
-      await meta.sleep(150);
-    }
-
-    // 2. Batch store lookups.
-    const items = await meta.fetchStoreItems(games.map((g) => g.steamAppId));
-
-    // 3. Artwork downloads.
+    // Artwork downloads.
     await meta.pool(games, 4, async (g) => {
       this.progress({ active: true, label: `Downloading artwork · ${g.name}`, current: done, total });
       try {
-        await this.fetchArtFor(g, items[g.steamAppId], force, s);
+        await this.fetchArtFor(g, null, force, s);
       } catch (err) {
         console.warn('[metadata] failed for', g.name, err);
         g.metaStatus = 'error';
@@ -354,7 +294,6 @@ class Library {
     const art = {};
     for (const k of ART_KEYS) if (custom[k] && g.art && g.art[k]) art[k] = g.art[k];
 
-    const steam = g.steamAppId ? meta.steamCandidates(g.steamAppId, item) : null;
     // A Switch (or Switch 2) game: Nintendo's own name, box art, square and wide images.
     let nin = null;
     if (g.platform === 'switch' || g.platform === 'switch2') {
@@ -372,7 +311,7 @@ class Library {
     }
     const preferSg = s.artSource === 'sgdb';
     const order = (k) => {
-      const a = [...((steam && steam[k]) || []), ...((ninArt && ninArt[k]) || [])];
+      const a = [...((ninArt && ninArt[k]) || [])];
       const b = (sg && sg[k]) || [];
       return preferSg ? [...b, ...a] : [...a, ...b];
     };
@@ -384,21 +323,6 @@ class Library {
     await Promise.all([get('hero', order('hero')), get('logo', order('logo')), get('capsule', order('capsule')), get('banner', order('banner'))]);
     if (sg && sg.grid.length) await get('grid', sg.grid.slice(0, 3));
     if (ninArt) await get('grid', ninArt.grid);
-
-    // Steam's own library cache (newer games keep logos under hashed paths
-    // that the public store API does not expose).
-    if (g.steamAppId && (!art.logo || !art.hero || !art.capsule || !art.banner)) {
-      const local = await this.steamLocalAssets(g.steamAppId);
-      for (const [k, file] of Object.entries(local)) {
-        if (art[k] || !file) continue;
-        const name = k + path.extname(file).toLowerCase();
-        try {
-          await fsp.copyFile(file, path.join(dir, name));
-          art[k] = name;
-        } catch {}
-      }
-    }
-    if (!art.hero && steam && steam.backdrop.length) await get('hero', steam.backdrop);
 
     // Executable icon as a last-resort tile (an emulator's icon says nothing about the game).
     const exe = g.platform ? null : g.exe || (g.launch && g.launch.type === 'exe' ? g.launch.target : null);
@@ -415,84 +339,22 @@ class Library {
     for (const k of Object.keys(art)) if (!art[k]) delete art[k];
     g.art = art;
     g.artVersion = Date.now();
-    if (item) {
-      g.meta = meta.steamMeta(item);
-      g.screenshots = meta.steamScreenshots(item);
-    } else if (nin) {
+    if (nin) {
       g.meta = emulators.nintendoMeta(nin);
       g.screenshots = [];
       if (!g.nameLocked && g.meta.title) g.name = g.meta.title;
-    } else if (!g.steamAppId) {
+    } else {
       g.meta = {};
       g.screenshots = [];
     }
-    g.metaStatus = g.steamAppId || sg || nin ? 'ok' : 'notfound';
+    g.metaStatus = sg || nin ? 'ok' : 'notfound';
   }
 
-  async steamLocalAssets(appid) {
-    if (this.steamPath === undefined) this.steamPath = await scanner.findSteamPath();
-    const out = {};
-    if (!this.steamPath) return out;
-    const base = path.join(this.steamPath, 'appcache', 'librarycache');
-    const wanted = {
-      logo: ['logo.png'],
-      hero: ['library_hero.jpg'],
-      capsule: ['library_600x900.jpg', 'library_capsule.jpg'],
-      banner: ['header.jpg', 'library_header.jpg'],
-    };
-    const appDir = path.join(base, String(appid));
-    let subdirs = [];
-    try {
-      subdirs = (await fsp.readdir(appDir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => path.join(appDir, e.name));
-    } catch {}
-    for (const [k, names] of Object.entries(wanted)) {
-      for (const n of names) {
-        const candidates = [path.join(base, `${appid}_${n}`), path.join(appDir, n), ...subdirs.map((d) => path.join(d, n))];
-        const hit = candidates.find((f) => fs.existsSync(f));
-        if (hit) {
-          out[k] = hit;
-          break;
-        }
-      }
-    }
-    return out;
-  }
-
-  async setMatch(id, appid) {
+  async setMatch(id) {
     const g = this.find(id);
     if (!g) return null;
-    if (appid) {
-      g.steamAppId = String(appid);
-      g.noSteamMatch = false;
-    } else {
-      if (g.source !== 'steam') g.steamAppId = null;
-      g.noSteamMatch = true;
-    }
     g.customArt = {};
     await this.fetchMetadata([g], { force: true });
-    return g;
-  }
-
-  async setSteamGridDBArt(id, kind, artworkId) {
-    const g = this.find(id);
-    if (!g) throw new Error('This game is no longer in your library.');
-    const url = await sgdb.artwork(this.settings.data.sgdbKey, kind, artworkId);
-    const dir = this.artPath(id);
-    await fsp.mkdir(dir, { recursive: true });
-    const name = await meta.download([url], path.join(dir, `custom-${kind}-${Date.now()}`));
-    if (!name) throw new Error('The artwork could not be downloaded. Please try again.');
-    if (this.find(id) !== g) {
-      await fsp.rm(path.join(dir, name), { force: true });
-      throw new Error('This game is no longer in your library.');
-    }
-    const previous = g.customArt?.[kind] && g.art?.[kind];
-    g.art = { ...(g.art || {}), [kind]: name };
-    g.customArt = { ...(g.customArt || {}), [kind]: true };
-    g.artVersion = Date.now();
-    this.save();
-    if (previous && previous !== name && path.basename(previous) === previous) {
-      await fsp.rm(path.join(dir, previous), { force: true }).catch(() => {});
-    }
     return g;
   }
 
@@ -599,26 +461,6 @@ class Library {
     };
     await walk(this.artDir);
     return total;
-  }
-
-  async refreshSteamPlaytime() {
-    if (!this.settings.data.scanSteam) return;
-    const steamPath = await scanner.findSteamPath();
-    if (!steamPath) return;
-    const user = await scanner.readSteamUser(steamPath);
-    let changed = false;
-    for (const g of this.games) {
-      const viaSteam = g.source === 'steam' || String(g.launch?.target || '').startsWith('steam://');
-      if (!viaSteam || !g.steamAppId) continue;
-      const pt = user.playtime[g.steamAppId];
-      if (!pt) continue;
-      if (pt.minutes !== g.steamPlaytime || pt.lastPlayed !== g.steamLastPlayed) {
-        g.steamPlaytime = pt.minutes;
-        g.steamLastPlayed = pt.lastPlayed;
-        changed = true;
-      }
-    }
-    if (changed) this.save();
   }
 }
 

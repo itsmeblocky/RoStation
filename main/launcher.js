@@ -78,15 +78,6 @@ async function launchGame(game, onExit, { system, preferDirect = false } = {}) {
     } else await shell.openExternal(target);
     return { tracked: false };
   }
-  // Steam: steam.exe -silent -applaunch starts the game without ever showing
-  // the Steam window (Steam itself stays in the tray, which games need).
-  if (l.type === 'steam') {
-    if (l.steamExe && fs.existsSync(l.steamExe) && system && system.available()) {
-      const args = `-silent -applaunch ${l.appid}${game.launchArgs ? ` ${game.launchArgs}` : ''}`;
-      await system.request('launch', { file: l.steamExe, args, cwd: path.dirname(l.steamExe) }, 30000);
-    } else await shell.openExternal(l.target);
-    return { tracked: false };
-  }
   // Prefer starting executables through the Windows shell (via the helper):
   // the game inherits nothing from the launcher and UAC prompts work normally.
   if (l.type === 'exe' && system && system.available()) {

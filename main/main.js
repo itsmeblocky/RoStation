@@ -7,46 +7,38 @@ const { Readable } = require('stream');
 const { JsonStore } = require('./store');
 const { Library } = require('./library');
 const { launchGame } = require('./launcher');
-const { searchSteam } = require('./metadata');
 const sgdb = require('./sgdb');
 const { ThemeMusic, sanitizeChoice: themeChoice } = require('./thememusic');
 const { YtDlp } = require('./ytdlp');
 const { SystemBridge } = require('./system');
 const { DiscordBridge } = require('./discord');
-const { SteamFriends } = require('./steamfriends');
-const { SteamAchievements } = require('./achievements');
 const { Updater } = require('./updater');
 const { OverlayManager } = require('./overlay');
 const { GameMonitor } = require('./gamemonitor');
 const { SoundPacks } = require('./soundpacks');
 const { ObsBridge } = require('./obs');
-const { SteamDownloads } = require('./steamdownloads');
-const { EpicDownloads } = require('./epicdownloads');
 const { Storage } = require('./storage');
 const files = require('./files');
 const { gpuPreference } = require('./gpu');
 const emulators = require('./emulators');
-const steamStore = require('./steamstore');
 
 const DEFAULT_SETTINGS = {
   // Library
   folders: [],
   // Emulators, by platform: { switch: { exe, fullscreen } } (main/emulators.js)
   emulators: {},
-  scanSteam: true,
-  scanEpic: true,
-  scanXbox: true,
-  scanUbisoft: true,
+  scanRoblox: true,
+
+
+
   preferDirect: false,
   rescanOnStartup: true,
-  // Steam updates start as soon as one is out, instead of on Steam's own schedule
-  steamAutoUpdate: false,
-  // Steam games the account owns but hasn't installed show in the library (to download)
-  steamOwned: true,
-  epicOwned: true,
+  // Roblox account (user id) and the .ROBLOSECURITY cookie (paste fallback)
+  robloxUserId: null,
+  robloxCookie: null,
   homeStore: true,
   sgdbKey: '',
-  artSource: 'steam',
+  artSource: 'auto',
   tileStyle: 'auto',
   // Home
   homeCount: 12,
@@ -76,7 +68,6 @@ const DEFAULT_SETTINGS = {
   vibration: true,
   // System
   autoUpdateCheck: true,
-  steamAchievements: true, // Steam achievements on Home, in the hub, and their pop-ups
   launchAtStartup: false,
   onLaunch: 'minimize',
   overlay: true,
@@ -149,9 +140,11 @@ const DEFAULT_SETTINGS = {
   debugTrace: false, // keep a Chromium trace (Rust build; after a restart)
 };
 
-protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
-]);
+if (protocol && protocol.registerSchemesAsPrivileged) {
+  protocol.registerSchemesAsPrivileged([
+    { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
+  ]);
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -199,7 +192,6 @@ app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,Media
  * default browser instead.
  */
 const WEBVIEWS = {
-  'persist:sgdb': { start: /^https:\/\/(www\.)?steamgriddb\.com\//i, hosts: /^(?:www\.)?steamgriddb\.com$|^steamcommunity\.com$|^(?:[a-z0-9-]+\.)*steampowered\.com$/i },
   'persist:discord': { start: /^https:\/\/discord\.com\/developers\//i, hosts: /^(?:www\.)?discord\.com$/i },
 };
 function webviewAllowed(kind, url) {
@@ -273,7 +265,7 @@ function migrateDataDir() {
     }
     // The folder is in use (or the new one exists already): move/copy what matters.
     fs.mkdirSync(dir, { recursive: true });
-    for (const name of ['settings.json', 'library.json', 'discord.json', 'steamfriends.json', 'Local State', 'artwork', 'avatars']) {
+    for (const name of ['settings.json', 'library.json', 'discord.json', 'Local State', 'artwork', 'avatars']) {
       const from = path.join(old, name);
       const to = path.join(dir, name);
       if (!fs.existsSync(from) || fs.existsSync(to)) continue;
@@ -332,8 +324,6 @@ function start() {
   const library = new Library({ store: libStore, settings, artDir, send: librarySend });
   const system = new SystemBridge();
   const discord = new DiscordBridge({ file: path.join(dataDir, 'discord.json'), send });
-  const steamFriends = new SteamFriends({ file: path.join(dataDir, 'steamfriends.json'), send, system });
-  const achievements = new SteamAchievements({ send, friends: steamFriends, library, enabled: () => settings.data.steamAchievements !== false });
   const updater = new Updater({ send, settings });
   const ytdlp = new YtDlp({ dataDir, settings, send });
   const themeMusic = new ThemeMusic({ dataDir, ytdlp, send });
@@ -469,8 +459,6 @@ function start() {
       if (settings.data.controllerPassthrough) applyPassthrough(false);
       // Recording follows the game: OBS's replay buffer runs while one is open.
       obs.onRunning(list, (id) => library.find(id)).catch(() => {});
-      // A Steam game's achievements are watched while it runs (their pop-ups).
-      achievements.onRunning(list);
     },
     onEnded: (id, minutes) => {
       if (launchingPad?.id === id) launchingPad = null;
@@ -491,46 +479,6 @@ function start() {
       if (settings.data.restoreOnExit && !wasInLauncher) showLauncher({ view: 'home' });
     },
   });
-
-  // Steam downloads: games needing an update, and update progress (main/steamdownloads.js).
-  // While Steam is asked to update a game it shows its window: the launcher stays in front of it.
-  let dlCover = false;
-  const downloads = new SteamDownloads({
-    library,
-    system,
-    monitor,
-    settings,
-    send,
-    hooks: {
-      cover: (on) => {
-        if (!win || win.isDestroyed()) return;
-        if (on) {
-          dlCover = launcherInFront();
-          if (dlCover) win.setAlwaysOnTop(true, 'screen-saver');
-        } else if (dlCover) {
-          dlCover = false;
-          if (!coverOn) win.setAlwaysOnTop(false);
-          system.focusWindow(overlay.hwndOf(win)).catch(() => {});
-        }
-      },
-      // Steam's install dialog is answered: back to the launcher (if it was the one in use).
-      focus: () => {
-        if (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !monitor.list().length) system.focusWindow(overlay.hwndOf(win)).catch(() => {});
-      },
-      // A game finished installing: the library picks it up as installed.
-      installed: () => library.scan({ silent: true }).catch(() => {}),
-    },
-  });
-  // Epic installs and updates (main/epicdownloads.js), in the same list as Steam's.
-  const epicDownloads = new EpicDownloads({
-    library,
-    system,
-    monitor,
-    send,
-    state: () => downloads.publicState(),
-    installed: () => library.scan({ silent: true }).catch(() => {}),
-  });
-  downloads.epic = epicDownloads;
 
   // Guide / PS button (from the helper) and the keyboard shortcut.
   let lastGuide = 0;
@@ -769,8 +717,7 @@ function start() {
       schedulePause();
       if (Date.now() - lastPlaytimeRefresh > 30000) {
         lastPlaytimeRefresh = Date.now();
-        library.refreshSteamPlaytime().catch(() => {});
-      }
+        }
     });
 
     win.webContents.on('before-input-event', (e, input) => {
@@ -877,18 +824,15 @@ function start() {
     }
     applyPassthrough();
     discord.start();
-    setTimeout(() => steamFriends.start(), 4000);
     updater.start();
     overlay.create();
     monitor.start();
-    setTimeout(() => downloads.start().catch((err) => console.warn('[downloads]', err)), 2500);
-    setTimeout(() => epicDownloads.start(), 2500);
     applyHotkey();
     applyCaptureButton();
     obs.onSettings().catch(() => {});
 
     if (settings.data.rescanOnStartup || libStore.data.games.length === 0) {
-      setTimeout(() => library.scan({ silent: true }).then(() => library.refreshSteamPlaytime()).catch(console.error), 1800);
+      setTimeout(() => library.scan({ silent: true }).catch(console.error), 1800);
     } else {
       const pending = library.games.filter((g) => g.metaStatus === 'pending');
       if (pending.length) setTimeout(() => library.fetchMetadata(pending), 1800);
@@ -916,12 +860,8 @@ function start() {
 
   app.on('window-all-closed', () => {
     monitor.stop();
-    downloads.stop();
-    epicDownloads.stop();
     system.stop();
     discord.close();
-    steamFriends.stop();
-    achievements.stop();
     updater.stop();
     settings.saveNow();
     libStore.saveNow();
@@ -945,10 +885,6 @@ function start() {
       platform: `${process.platform} ${process.getSystemVersion()}`,
       dataDir,
       sgdb: !!sgdb.keyFor(settings.data.sgdbKey),
-      steam: library.steamInfo,
-      epic: library.epicFound,
-      xbox: library.xboxFound,
-      ubisoft: library.ubisoftFound,
       excluded: libStore.data.excluded.length,
     },
   }));
@@ -991,17 +927,13 @@ function start() {
         app.setLoginItemSettings(opts);
       } catch {}
     }
-    const rescanKeys = ['scanSteam', 'scanEpic', 'scanXbox', 'scanUbisoft', 'steamOwned', 'epicOwned'];
+    const rescanKeys = ['scanRoblox', 'robloxUserId', 'robloxCookie'];
     if (rescanKeys.some((k) => k in patch && patch[k] !== prev[k])) library.scan({ silent: true });
     return s;
   });
 
   ipcMain.handle('info:get', () => ({
     sgdb: !!sgdb.keyFor(settings.data.sgdbKey),
-    steam: library.steamInfo,
-    epic: library.epicFound,
-    xbox: library.xboxFound,
-    ubisoft: library.ubisoftFound,
     excluded: libStore.data.excluded.length,
   }));
 
@@ -1081,7 +1013,6 @@ function start() {
   });
   ipcMain.handle('sgdb:search', (_e, term) => sgdb.search(settings.data.sgdbKey, term));
   ipcMain.handle('sgdb:list', (_e, gameId, kind, page) => sgdb.list(settings.data.sgdbKey, gameId, kind, page));
-  ipcMain.handle('sgdb:apply', (_e, id, kind, artworkId) => library.setSteamGridDBArt(id, kind, artworkId));
   const IMAGE = /\.(png|jpe?g|webp|gif)$/i;
   ipcMain.handle('game:customArt', async (_e, id, kind, file) => {
     if (!IMAGE.test(String(file)) || (await files.kind(file)) !== 'file') return null;
@@ -1104,7 +1035,6 @@ function start() {
   ipcMain.handle('game:location', (_e, id) => {
     const g = library.find(id);
     if (!g) return null;
-    if (g.source === 'steam' && g.installDir && fs.existsSync(g.installDir)) return { dir: g.installDir, file: null };
     const target = g.path || g.exe || g.installDir;
     if (target && fs.existsSync(target)) return fs.statSync(target).isDirectory() ? { dir: target, file: null } : { dir: path.dirname(target), file: path.basename(target) };
     if (g.installDir && fs.existsSync(g.installDir)) return { dir: g.installDir, file: null };
@@ -1539,11 +1469,6 @@ function start() {
   ipcMain.handle('update:check', () => updater.check());
   ipcMain.handle('update:download', () => updater.download());
   ipcMain.handle('update:install', () => updater.install(() => app.quit()));
-  ipcMain.handle('steamfriends:get', (_e, opts) => steamFriends.get(opts || {}));
-  ipcMain.handle('steamfriends:setKey', (_e, data) => steamFriends.setKey(data || {}));
-  ipcMain.handle('steamfriends:forget', () => steamFriends.forget());
-  ipcMain.handle('steamfriends:open', (_e, kind, id) => steamFriends.open(kind, id));
-  ipcMain.handle('achievements:get', (_e, appId, opts) => achievements.get(appId, opts || {}));
   ipcMain.handle('discord:state', () => discord.publicState());
   ipcMain.handle('discord:setup', (_e, data) => discord.setup(data || {}));
   ipcMain.handle('discord:connect', () => discord.connect({ interactive: true }));
@@ -1557,60 +1482,12 @@ function start() {
   ipcMain.handle('discord:closeChat', () => discord.closeChat());
   ipcMain.handle('discord:openInDiscord', (_e, id, guild) => discord.openInDiscord(id, guild));
 
-  ipcMain.handle('downloads:state', () => downloads.publicState());
-  // Update a Steam game now (by library id or Steam app id).
-  ipcMain.handle('downloads:update', (_e, id) => {
-    const g = library.find(String(id || ''));
-    const appid = g ? g.steamAppId : id;
-    if (!appid) throw new Error('This game has no Steam app id.');
-    return downloads.update(appid);
-  });
   // Install a Steam game the account owns (Steam's install dialog opens).
   // library: the Steam library folder picked in the launcher (no Steam dialog); without it Steam's own dialog opens.
-  ipcMain.handle('downloads:install', (_e, id, libraryDir) => {
-    // An Epic game the account owns: Epic's own install dialog; the library picks it up once Epic has it.
-    const epic = library.find(String(id || ''));
-    if (epic && epic.source === 'epic') {
-      if (!/^com\.epicgames\.launcher:\/\/apps\//.test(epic.epicInstall || '')) throw new Error("This game can't be installed from here.");
-      shell.openExternal(epic.epicInstall);
-      require('./scanner').watchEpicInstalls(() => library.scan({ silent: true }));
-      return { handedOff: 'epic' };
-    }
-    const g = library_(id);
-    return libraryDir ? downloads.installTo(g.steamAppId, libraryDir, { name: g.name, gameId: g.id }) : downloads.install(g.steamAppId, { name: g.name, gameId: g.id });
-  });
-  ipcMain.handle('downloads:installInfo', (_e, id) => downloads.installInfo(library_(id).steamAppId));
-  function library_(id) {
-    const g = library.find(String(id || ''));
-    if (!g || !g.steamAppId) throw new Error('This game has no Steam app id.');
-    return g;
-  }
-  ipcMain.handle('downloads:openSteam', () => shell.openExternal('steam://open/downloads'));
-  // The Epic Games Launcher's window (it comes forward if it's running).
-  ipcMain.handle('downloads:openEpic', () => {
-    const exe = path.join(process.env.LOCALAPPDATA || '', 'Epic Games', 'Launcher', 'EpicGamesLauncher.exe');
-    if (fs.existsSync(exe)) shell.openPath(exe).catch(() => {});
-  });
-
-  /* Settings › Storage › Games and Apps: drives, installed games, deleting them. */
-  const storage = new Storage({ library, system, steam: downloads, monitor, settings, dataDir, send });
-  ipcMain.handle('storage:info', () => storage.info());
-  ipcMain.handle('storage:delete', (_e, ids) => storage.remove(Array.isArray(ids) ? ids : [ids]));
-
-  ipcMain.handle('steam:search', (_e, term) => searchSteam(String(term || '')).catch(() => []));
-
-  // The Steam Store screen (main/steamstore.js): Steam's public store API, pictures streamed by the page.
-  ipcMain.handle('store:query', (_e, q, lang) => steamStore.query(q || {}, lang));
-  ipcMain.handle('store:items', (_e, ids, lang) => steamStore.items(ids, lang));
-  ipcMain.handle('store:featured', (_e, lang) => steamStore.featured(lang));
-  ipcMain.handle('store:search', (_e, term, lang) => steamStore.search(term, lang));
-  ipcMain.handle('store:tags', (_e, lang) => steamStore.tags(lang));
-  ipcMain.handle('store:app', (_e, appid, lang) => steamStore.app(appid, lang));
-
   ipcMain.handle('cache:size', () => library.cacheSize());
   ipcMain.handle('app:dataDir', () => dataDir);
   ipcMain.handle('app:openExternal', (_e, url) => {
-    if (url === 'ms-settings:nightlight' || /^(steam:\/\/|discord:\/\/|com\.epicgames\.launcher:\/\/(store|apps)\/|https:\/\/(store\.steampowered\.com|store\.epicgames\.com|www\.steamgriddb\.com|discord\.com\/developers|steamcommunity\.com\/dev\/apikey|github\.com\/nefarius\/HidHide|github\.com\/Alia5\/VIIPER|obsproject\.com)\/?)/.test(String(url))) {
+    if (url === 'ms-settings:nightlight' || /^(discord:\/\/|https:\/\/discord\.com\/developers\/?)/.test(String(url))) {
       return shell.openExternal(url);
     }
     return null;

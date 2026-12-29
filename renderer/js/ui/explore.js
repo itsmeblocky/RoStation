@@ -20,7 +20,6 @@ import { tileArt } from './tiles.js';
 import { fillPicture } from './pictures.js';
 import { progressOf } from './downloads.js';
 import { loadStorage, fmtSize, driveName } from '../views/storage.js';
-import { steam, friendsList, onlineCount, presenceText } from '../steamfriends.js';
 import { update } from '../updates.js';
 import { latestNotes } from '../patchnotes.js';
 import { openWhatsNew } from './whatsnew.js';

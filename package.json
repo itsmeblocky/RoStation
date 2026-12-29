@@ -8,13 +8,10 @@
   "license": "MIT",
   "author": "RoStation",
   "scripts": {
-    "start": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && electron .",
-    "dev": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && electron . --dev",
+    "start": "electron .",
+    "dev": "electron . --dev",
     "build:native": "node scripts/build-native.js --force",
-    "dist": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && node scripts/release-assets.js && electron-builder --win",
-    "dist:dir": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && node scripts/release-assets.js && electron-builder --win dir",
-    "rust": "node scripts/fetch-concentus.js && node scripts/build-native.js && node scripts/fetch-libviiper.js && cargo run --manifest-path src-tauri/Cargo.toml",
-    "dist:rust": "node scripts/build-rust.js",
+    "rust": "cargo run --manifest-path src-tauri/Cargo.toml",
     "sim:update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/simulate.ps1 -Mode update",
     "sim:first": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/simulate.ps1 -Mode first-start"
   },
@@ -27,8 +24,6 @@
     },
     "files": [
       "main/**",
-      "!main/native/*.cs",
-      "!main/native/*.cmd",
       "renderer/**",
       "src-tauri/**",
       "!src-tauri/target/**"
@@ -38,7 +33,10 @@
     }
   },
   "dependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@45.8.2": true
   }
 }

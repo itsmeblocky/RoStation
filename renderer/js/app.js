@@ -25,7 +25,6 @@ import { openBrowser } from './ui/browser.js';
 import { QuickMenu } from './views/quickmenu.js';
 import { openSearch } from './views/search.js';
 import { GalleryView } from './views/gallery.js';
-import { StoreView, StoreAppView } from './views/store.js';
 import { runBoot } from './views/boot.js';
 import { watchWake } from './power.js';
 import { runSetup, setupResume } from './views/setup.js';
@@ -33,7 +32,6 @@ import { startHitchLog } from './perflog.js';
 import { watchDebug } from './state.js';
 import { probe } from './probe.js';
 import { loadDiscord } from './discord.js';
-import { loadFriends } from './steamfriends.js';
 import { initDualsense } from './dualsense.js';
 import { setLanguage, t, language } from './i18n.js';
 
@@ -360,7 +358,6 @@ async function main() {
     sessionStorage.removeItem('reopen');
   } catch {}
   loadDiscord();
-  loadFriends();
   applySettings();
   applyWindow();
   background.init();
@@ -376,10 +373,6 @@ async function main() {
   router.register(new HubView(router));
   router.register(new DownloadsView(router));
   router.register(new GalleryView(router));
-  router.register(new StoreView(router));
-  router.register(new StoreAppView(router));
-  // A Steam game's page in the store (Options › View in Steam Store).
-  on('open-store', (p) => p && p.appid && router.open('storeapp', { appid: String(p.appid) }));
   quick = new QuickMenu(router);
   api.on('tv:close', closeYouTube);
   api.on('browser:open', (p) => p && p.url && openBrowser(p.url, p));

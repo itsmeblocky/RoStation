@@ -59,8 +59,6 @@ contextBridge.exposeInMainWorld('api', {
   downloadsUpdate: invoke('downloads:update'),
   downloadsInstall: invoke('downloads:install'),
   downloadsInstallInfo: invoke('downloads:installInfo'),
-  downloadsOpenSteam: invoke('downloads:openSteam'),
-  downloadsOpenEpic: invoke('downloads:openEpic'),
   captureState: invoke('capture:state'),
   captureEncoders: invoke('capture:encoders'),
   captureList: invoke('capture:list'),
@@ -79,23 +77,11 @@ contextBridge.exposeInMainWorld('api', {
   removeSoundPack: invoke('sounds:remove'),
   installSoundPack: invoke('sounds:installLocal'),
 
-  searchSteam: invoke('steam:search'),
-  storeQuery: invoke('store:query'),
-  storeItems: invoke('store:items'),
-  storeFeatured: invoke('store:featured'),
-  storeSearch: invoke('store:search'),
-  storeTags: invoke('store:tags'),
-  storeApp: invoke('store:app'),
 
   updateState: invoke('update:state'),
   updateCheck: invoke('update:check'),
   updateDownload: invoke('update:download'),
   updateInstall: invoke('update:install'),
-  steamFriends: invoke('steamfriends:get'),
-  steamFriendsSetKey: invoke('steamfriends:setKey'),
-  steamFriendsForget: invoke('steamfriends:forget'),
-  steamFriendsOpen: invoke('steamfriends:open'),
-  achievements: invoke('achievements:get'),
   discordState: invoke('discord:state'),
   discordSetup: invoke('discord:setup'),
   discordConnect: invoke('discord:connect'),
@@ -161,7 +147,6 @@ contextBridge.exposeInMainWorld('api', {
   pathForFile: (file) => webUtils.getPathForFile(file),
 
   on(channel, cb) {
-    const allowed = ['library:changed', 'scan:progress', 'notify', 'game:exited', 'game:running', 'window:state', 'settings:changed', 'discord:state', 'steamfriends:state', 'achievements:changed', 'update:state', 'ytdlp:state', 'theme:fetch', 'navigate', 'pad:action', 'pad:stick', 'overlay:open', 'overlay:close', 'overlay:hidden', 'overlay:toast', 'game:started', 'discord:message', 'discord:chat', 'passthrough:state', 'dualsense:state', 'storage:changed', 'capture:state', 'capture:saved', 'app:sleep', 'downloads:state'];
     if (!allowed.includes(channel)) return () => {};
     const fn = (_e, payload) => cb(payload);
     ipcRenderer.on(channel, fn);

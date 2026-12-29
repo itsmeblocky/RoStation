@@ -30,8 +30,6 @@ import { loadYtdlp } from '../thememusic.js';
 import { discordItems, themeMusicItems, packChoiceItems, loadPacks } from './settingsSchema.js';
 import { WebPointer } from '../ui/webpointer.js';
 import { EPIC_LOGIN, epicCodeOn, xboxResultOn } from '../ui/weblogin.js';
-import { epic, loadEpic, epicItems, epicLoginWithCode } from '../epic.js';
-import { xbox, loadXbox, xboxItems, xboxLoginWith, xboxDeviceSignIn, xboxAppIdRow } from '../xbox.js';
 import { profileRows } from './profileSettings.js';
 import { checkGuide, guideRows } from './guideButton.js';
 import { APPEARANCES, appearance, designPreview } from '../appearance.js';

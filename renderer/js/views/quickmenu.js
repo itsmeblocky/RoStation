@@ -12,7 +12,6 @@ import { mountOverlay, FocusList, topOverlay } from '../ui/overlay.js';
 import { confirmDialog, optionsMenu, textDialog } from '../ui/dialogs.js';
 import { party, discordCmd, discordConnect, statusText, inCall, conversations, discordGuilds, discordVoiceChannels, discordDirectChats, joinVoice } from '../discord.js';
 import { spotify, loadSpotify, loadSpotifyPlaylists, loadSpotifyTracks, spotifyPlay } from '../spotify.js';
-import { steam, loadFriends, openFriend, friendsList, onlineCount, presenceText } from '../steamfriends.js';
 import { openChat } from '../ui/chat.js';
 import { launchGame, PAD_EMULATION as EMULATION, emulationName, controllerModeLabel, padEmulationLabel, pickControllerMode, pickPadEmulation } from '../ui/gameactions.js';
 import { tileArt, youtubeMark } from '../ui/tiles.js';

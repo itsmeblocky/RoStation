@@ -9,8 +9,6 @@ import { confirmDialog, optionsMenu, infoDialog } from '../ui/dialogs.js';
 import { openBrowser } from '../ui/browser.js';
 import { update, loadUpdate, checkUpdate, downloadUpdate, installUpdate, updateStatus } from '../updates.js';
 import { ytdlp, loadYtdlp } from '../thememusic.js';
-import { epicItems, loadEpic } from '../epic.js';
-import { xboxItems, loadXbox } from '../xbox.js';
 import { AVATARS } from '../ui/avatar.js';
 import { designRows } from './designPicker.js';
 import { networkCategory } from './network.js';
@@ -63,7 +61,6 @@ import {
 } from '../system.js';
 import { party, loadDiscord, discordSetup, discordConnect, discordDisconnect, discordForget, statusText } from '../discord.js';
 import { spotify, loadSpotify, spotifySetup, spotifyConnect, spotifyDisconnect, spotifyForget, spotifyStatusText } from '../spotify.js';
-import { steam, loadFriends, setFriendsKey, forgetFriendsKey } from '../steamfriends.js';
 import { t } from '../i18n.js';
 
 async function saveStartup(key, value) {

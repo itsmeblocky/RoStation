@@ -4,7 +4,6 @@
 // Central app state + a tiny event bus. Everything that talks to the main
 // process goes through window.api (see main/preload.js).
 
-import { steamFilter } from './steamView.js';
 import { t } from './i18n.js';
 
 export const api = window.api;
@@ -51,39 +50,13 @@ export function emit(evt, data) {
 }
 
 let library = [];
-let visibleGame = null;
-let viewGeneration = 0;
 function projectLibrary() {
-  if (!visibleGame) { state.games = library; return; }
-  const times = state.settings.profileSteamId64 && state.steamView?.times;
-  state.games = [];
-  for (const g of library) {
-    if (!state.running.has(g.id) && !visibleGame(g)) continue;
-    if (times && g.source === 'steam') {
-      const [steamPlaytime, steamLastPlayed] = times[g.steamAppId] || [0, 0];
-      state.games.push({...g, steamPlaytime, steamLastPlayed});
-    } else state.games.push(g);
-  }
-}
-export async function refreshSteamView(mode = 'view') {
-  const gen = ++viewGeneration;
-  const s = state.settings;
-  const view = (s.profileSteamId64 || s.filterExpiredSteam) && api.steamProfileView
-    ? await api.steamProfileView(mode).catch(e => {
-        if (mode === 'sync') throw e;
-        return {};
-      }) : null;
-  if (gen !== viewGeneration) return;
-  state.steamView = view;
-  visibleGame = view ? steamFilter(s, view) : null;
-  projectLibrary();
-  emit('games');
+  state.games = library;
 }
 export async function loadState() {
   const s = await api.getState();
   state.settings = s.settings;
   library = s.games;
-  await refreshSteamView();
   state.info = s.info;
   setRunning(s.running || []);
   if (s.window) state.window = s.window;
